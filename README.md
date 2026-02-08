@@ -11,7 +11,8 @@ Designed to detect deterioration and acute distress while minimizing false alarm
   - `app/core/artifact_detection.py`: Identifies sensor disconnects and motion noise.
   - `app/core/anomaly_detection.py`: Sliding-window robust Z-score analysis.
   - `app/core/risk_scoring.py`: Fuses vitals + trends - artifacts = Risk Score (0-100).
-- **Service**: `app/main.py` (FastAPI).
+- **Service**: `app/main.py` (FastAPI + WebSockets).
+- **Interface**: `app/static/index.html` (Medical Dashboard).
 
 ## Setup & Usage
 
@@ -25,7 +26,10 @@ Designed to detect deterioration and acute distress while minimizing false alarm
    uvicorn app.main:app --reload
    ```
 
-3. **Predict (Example)**:
+3. **Open Dashboard**:
+   Visit **[http://localhost:8000](http://localhost:8000)** in your browser.
+   
+4. **API Predict (Example)**:
    ```bash
    curl -X POST "http://127.0.0.1:8000/predict?patient_id=p1" \
      -H "Content-Type: application/json" \
