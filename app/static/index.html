@@ -1,0 +1,524 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gray Mobility - Live Monitor</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        /* MEDICAL MONITOR HIGH-CONTRAST THEME */
+        body {
+            background-color: #000000;
+            color: #e0e0e0;
+            font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+            overflow: hidden;
+            /* App-like feel */
+        }
+
+        /* TOP BAR */
+        .monitor-header {
+            background: #0a0a0a;
+            border-bottom: 2px solid #333;
+            padding: 10px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .brand {
+            font-size: 1.2rem;
+            font-weight: bold;
+            letter-spacing: 2px;
+            color: #888;
+        }
+
+        .status-badge {
+            font-size: 0.8rem;
+            padding: 5px 10px;
+            border-radius: 4px;
+            background: #222;
+        }
+
+        .status-active {
+            background: #003300;
+            color: #00ff00;
+            border: 1px solid #005500;
+        }
+
+        /* ALERT BANNER */
+        .alert-banner {
+            display: none;
+            background: #cc0000;
+            color: white;
+            text-align: center;
+            padding: 10px;
+            font-size: 1.5rem;
+            font-weight: bold;
+            letter-spacing: 3px;
+            animation: flash 0.5s infinite;
+            text-transform: uppercase;
+        }
+
+        /* MAIN LAYOUT */
+        .main-grid {
+            display: grid;
+            grid-template-columns: 2fr 1fr;
+            height: calc(100vh - 120px);
+        }
+
+        /* LEFT: WAVEFORMS */
+        .waveforms-col {
+            padding: 20px;
+            border-right: 1px solid #222;
+        }
+
+        .chart-wrapper {
+            position: relative;
+            height: 33vh;
+            width: 100%;
+            margin-bottom: 10px;
+            border-bottom: 1px solid #111;
+        }
+
+        .chart-label {
+            position: absolute;
+            top: 5px;
+            left: 10px;
+            font-size: 0.9rem;
+            opacity: 0.8;
+            font-weight: bold;
+        }
+
+        /* RIGHT: NUMERICS */
+        .numerics-col {
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .vital-card {
+            background: #050505;
+            border: 1px solid #222;
+            padding: 10px 20px;
+            border-radius: 4px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .vital-info {
+            text-align: left;
+        }
+
+        .vital-label {
+            font-size: 1rem;
+            opacity: 0.6;
+        }
+
+        .vital-value {
+            font-size: 4rem;
+            font-weight: bold;
+            line-height: 1;
+            text-shadow: 0 0 15px rgba(255, 255, 255, 0.1);
+        }
+
+        .vital-sub {
+            font-size: 1.2rem;
+            opacity: 0.8;
+        }
+
+        /* THEMES */
+        .color-hr {
+            color: #00ff00;
+        }
+
+        /* Green */
+        .color-spo2 {
+            color: #00ffff;
+        }
+
+        /* Cyan */
+        .color-bp {
+            color: #ff9800;
+        }
+
+        /* Orange */
+        .color-risk {
+            color: #ffffff;
+        }
+
+        .risk-card {
+            border: 2px solid #444;
+            background: #111;
+            padding: 20px;
+            text-align: center;
+            margin-top: auto;
+        }
+
+        .risk-value {
+            font-size: 5rem;
+            font-weight: bold;
+            display: block;
+        }
+
+        .risk-chart-box {
+            height: 100px;
+            margin-top: 10px;
+            background: #222;
+            position: relative;
+        }
+
+        .risk-bar {
+            width: 0%;
+            height: 100%;
+            background: #00ff00;
+            transition: width 0.5s, background 0.5s;
+        }
+
+        /* CONTROLS (Floating Bottom) */
+        .control-dock {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(30, 30, 30, 0.9);
+            padding: 10px 20px;
+            border-radius: 30px;
+            border: 1px solid #444;
+            display: flex;
+            gap: 15px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+        }
+
+        /* UTILS */
+        .text-critical {
+            color: #ff0000 !important;
+            animation: blink 1s infinite;
+        }
+
+        @keyframes flash {
+            50% {
+                background: #660000;
+            }
+        }
+
+        @keyframes blink {
+            50% {
+                opacity: 0.5;
+            }
+        }
+
+        /* LOG */
+        .log-overlay {
+            position: fixed;
+            top: 60px;
+            right: 20px;
+            width: 300px;
+            max-height: 200px;
+            overflow-y: hidden;
+            pointer-events: none;
+        }
+
+        .log-msg {
+            background: rgba(0, 0, 0, 0.8);
+            color: #ccc;
+            padding: 5px 10px;
+            margin-bottom: 5px;
+            border-left: 3px solid #555;
+            font-size: 0.85rem;
+            animation: fadeIn 0.3s;
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateX(20px);
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <!-- ALERT BANNER -->
+    <div id="alert-banner" class="alert-banner">
+        ⚠️ PATIENT DETERIORATION DETECTED
+    </div>
+
+    <!-- HEADER -->
+    <header class="monitor-header">
+        <div class="brand">GRAY MOBILITY <span style="color:#444">|</span> DSS UNIT 01</div>
+        <div id="connection-status" class="status-badge">STANDBY</div>
+        <div id="clock">00:00:00</div>
+    </header>
+
+    <!-- CONTENT -->
+    <div class="main-grid">
+        <!-- LEFT: WAVEFORMS -->
+        <div class="waveforms-col">
+            <!-- HR WAVEFORM -->
+            <div class="chart-wrapper">
+                <div class="chart-label color-hr">ECG II</div>
+                <canvas id="hrChart"></canvas>
+            </div>
+            <!-- SPO2 WAVEFORM -->
+            <div class="chart-wrapper">
+                <div class="chart-label color-spo2">PLETH</div>
+                <canvas id="spo2Chart"></canvas>
+            </div>
+            <!-- BP/MOTION HYBRID -->
+            <div class="chart-wrapper" style="height: 25vh; border:none;">
+                <div class="chart-label color-bp">INVASIVE ART (Sim)</div>
+                <canvas id="bpChart"></canvas>
+            </div>
+        </div>
+
+        <!-- RIGHT: NUMERICS -->
+        <div class="numerics-col">
+            <!-- HR -->
+            <div class="vital-card" style="border-right: 5px solid #00ff00;">
+                <div class="vital-info">
+                    <div class="vital-label color-hr">HR</div>
+                    <div class="vital-sub color-hr">BPM</div>
+                </div>
+                <div id="val-hr" class="vital-value color-hr">--</div>
+            </div>
+
+            <!-- SPO2 -->
+            <div class="vital-card" style="border-right: 5px solid #00ffff;">
+                <div class="vital-info">
+                    <div class="vital-label color-spo2">SpO2</div>
+                    <div class="vital-sub color-spo2">%</div>
+                </div>
+                <div id="val-spo2" class="vital-value color-spo2">--</div>
+            </div>
+
+            <!-- BP -->
+            <div class="vital-card" style="border-right: 5px solid #ff9800;">
+                <div class="vital-info">
+                    <div class="vital-label color-bp">NIBP</div>
+                    <div class="vital-sub color-bp">mmHg</div>
+                </div>
+                <div id="val-bp" class="vital-value color-bp" style="font-size: 2.5rem;">-- / --</div>
+            </div>
+
+            <!-- EXTRAS -->
+            <div class="d-flex justify-content-between mt-2">
+                <div style="font-size: 0.8rem; color: #666;">
+                    ARTIFACT CONF: <span id="val-conf" style="color:white">0.00</span>
+                </div>
+                <div style="font-size: 0.8rem; color: #666;">
+                    MOTION: <span id="val-motion" style="color:white">0.00</span>
+                </div>
+            </div>
+
+            <!-- RISK SCORE -->
+            <div class="risk-card">
+                <div style="font-size: 1rem; color: #888; margin-bottom: 10px;">RISK INDEX</div>
+                <span id="val-risk" class="risk-value">0</span>
+
+                <div class="risk-chart-box">
+                    <div id="risk-bar" class="risk-bar"></div>
+                </div>
+                <div id="risk-text" style="margin-top: 10px; font-weight: bold; color: #666;">NORMAL</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- LOGS -->
+    <div id="log-overlay" class="log-overlay"></div>
+
+    <!-- CONTROLS -->
+    <div class="control-dock">
+        <button onclick="connect('normal')" class="btn btn-outline-success btn-sm rounded-pill px-4">NORMAL</button>
+        <button onclick="connect('deteriorating')"
+            class="btn btn-outline-warning btn-sm rounded-pill px-4">DETERIORATE</button>
+        <button onclick="connect('acute_distress')"
+            class="btn btn-outline-danger btn-sm rounded-pill px-4">ACUTE</button>
+        <button onclick="disconnect()" class="btn btn-outline-secondary btn-sm rounded-pill px-4">STOP</button>
+    </div>
+
+    <script>
+        // --- CLOCK ---
+        setInterval(() => {
+            document.getElementById('clock').innerText = new Date().toLocaleTimeString();
+        }, 1000);
+
+        // --- CHARTS CONFIG ---
+        Chart.defaults.color = '#444';
+        Chart.defaults.borderColor = '#222';
+
+        const commonOptions = {
+            animation: false,
+            responsive: true,
+            maintainAspectRatio: false,
+            elements: { point: { radius: 0 } }, // Hide points for waveform look
+            scales: {
+                x: { display: false },
+                y: { display: false } // Minimalist Look
+            },
+            plugins: { legend: { display: false } }
+        };
+
+        function createChart(id, color, min, max) {
+            const ctx = document.getElementById(id).getContext('2d');
+            return new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: Array(50).fill(''),
+                    datasets: [{
+                        data: Array(50).fill(null),
+                        borderColor: color,
+                        borderWidth: 2,
+                        tension: 0.4
+                    }]
+                },
+                options: {
+                    ...commonOptions,
+                    scales: {
+                        x: { display: false },
+                        y: { display: false, suggestedMin: min, suggestedMax: max }
+                    }
+                }
+            });
+        }
+
+        const hrChart = createChart('hrChart', '#00ff00', 40, 150);
+        const spo2Chart = createChart('spo2Chart', '#00ffff', 80, 100);
+        const bpChart = createChart('bpChart', '#ff9800', 60, 180);
+
+        // --- WEBSOCKET ---
+        let ws = null;
+        let audioCtx = null;
+
+        function initAudio() {
+            if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+
+        function beep(freq = 800, duration = 100, type = 'sine') {
+            if (!audioCtx) return;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.frequency.value = freq;
+            osc.type = type;
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            gain.gain.exponentialRampToValueAtTime(0.00001, audioCtx.currentTime + duration / 1000);
+            osc.stop(audioCtx.currentTime + duration / 1000);
+        }
+
+        function connect(scenario) {
+            initAudio();
+            disconnect();
+
+            const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+            const url = `${protocol}//${window.location.host}/ws/simulate/${scenario}`;
+
+            ws = new WebSocket(url);
+
+            ws.onopen = () => {
+                document.getElementById('connection-status').innerText = 'LIVE MONITORING';
+                document.getElementById('connection-status').className = 'status-badge status-active';
+                log("System Connected", "info");
+            };
+
+            ws.onmessage = (event) => {
+                const data = JSON.parse(event.data);
+                updateUI(data);
+            };
+
+            ws.onclose = () => {
+                document.getElementById('connection-status').innerText = 'DISCONNECTED';
+                document.getElementById('connection-status').className = 'status-badge';
+                log("Signal Lost", "warn");
+            };
+        }
+
+        function disconnect() {
+            if (ws) ws.close();
+            resetUI();
+        }
+
+        function updateUI(payload) {
+            const v = payload.vitals;
+            const a = payload.analysis;
+
+            // NUMERICS
+            document.getElementById('val-hr').innerText = v.hr.toFixed(0);
+            document.getElementById('val-spo2').innerText = v.spo2.toFixed(1);
+            document.getElementById('val-bp').innerText = `${v.bp_sys.toFixed(0)}/${v.bp_dia.toFixed(0)}`;
+            document.getElementById('val-conf').innerText = a.artifact_confidence.toFixed(2);
+            document.getElementById('val-motion').innerText = v.motion.toFixed(2);
+
+            // RISK
+            const risk = a.risk_score;
+            document.getElementById('val-risk').innerText = risk.toFixed(0);
+
+            // Risk Bar
+            const bar = document.getElementById('risk-bar');
+            bar.style.width = `${Math.min(risk, 100)}%`;
+
+            let riskColor = '#00ff00';
+            let riskText = 'NORMAL';
+
+            if (risk > 75) { riskColor = '#ff0000'; riskText = 'CRITICAL'; }
+            else if (risk > 50) { riskColor = '#ff9800'; riskText = 'WARNING'; }
+
+            bar.style.backgroundColor = riskColor;
+            document.getElementById('risk-text').innerText = riskText;
+            document.getElementById('risk-text').style.color = riskColor;
+
+            // ALERT BANNER
+            const banner = document.getElementById('alert-banner');
+            if (a.is_anomaly && risk > 50) {
+                banner.style.display = 'block';
+                if (Math.random() > 0.8) beep(1000, 150, 'square'); // Beep occasionally
+            } else {
+                banner.style.display = 'none';
+            }
+
+            // GRAPHS
+            updateChart(hrChart, v.hr);
+            updateChart(spo2Chart, v.spo2);
+            updateChart(bpChart, v.bp_sys);
+
+            // LOGS
+            if (a.reasons.length > 0) {
+                log(`RISK ${risk.toFixed(0)}: ${a.reasons.join(', ')}`, risk > 50 ? 'crit' : 'warn');
+            }
+        }
+
+        function updateChart(chartInstance, val) {
+            chartInstance.data.datasets[0].data.push(val);
+            chartInstance.data.datasets[0].data.shift();
+            chartInstance.update('none');
+        }
+
+        function resetUI() {
+            document.getElementById('val-hr').innerText = '--';
+            document.getElementById('val-spo2').innerText = '--';
+            document.getElementById('val-bp').innerText = '--/--';
+            document.getElementById('alert-banner').style.display = 'none';
+            // Clear charts? Nah, visualization usually stays frozen on monitor.
+        }
+
+        function log(msg, type) {
+            const container = document.getElementById('log-overlay');
+            const el = document.createElement('div');
+            el.className = 'log-msg';
+            el.innerText = msg;
+
+            if (type === 'crit') el.style.borderLeftColor = '#ff0000';
+            if (type === 'warn') el.style.borderLeftColor = '#ff9800';
+
+            container.appendChild(el);
+            setTimeout(() => el.remove(), 4000); // Auto fade out
+        }
+    </script>
+</body>
+
+</html>
